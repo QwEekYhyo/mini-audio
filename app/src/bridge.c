@@ -1,17 +1,28 @@
 #include <bridge.h>
+#include <cJSON/cJSON.h>
 #include <glib.h>
 #include <gtk/gtk.h>
 #include <jsc/jsc.h>
 #include <webkit/WebKitUserContentManager.h>
 #include <webkit/webkit.h>
 
+typedef struct
+{
+    JavaScriptReadyCallback callback;
+    gpointer                callback_args;
+} ReadyCallbackData;
+
 static void on_javascript_message(WebKitUserContentManager *manager,
                                   JSCValue                 *message,
                                   gpointer                  user_data)
 {
-    gchar *json;
+    gchar             *json;
+    ReadyCallbackData *ready_cb_data;
+    cJSON             *parsed;
+    cJSON             *command;
 
-    json = jsc_value_to_json(message, 0);
+    json          = jsc_value_to_json(message, 0);
+    ready_cb_data = (ReadyCallbackData *)user_data;
 
     if (!json)
     {
@@ -19,21 +30,56 @@ static void on_javascript_message(WebKitUserContentManager *manager,
         return;
     }
 
+    // Put this as debug?
     g_print("Received message from JavaScript: %s\n", json);
 
+    parsed = cJSON_Parse(json);
+    if (!parsed)
+    {
+        g_warning("Could not parse JSON from JavaScript message");
+        goto out;
+    }
+
+    command = cJSON_GetObjectItemCaseSensitive(parsed, "command");
+
+    if (cJSON_IsString(command) && command->valuestring)
+    {
+        if (strcmp(command->valuestring, "ready") == 0)
+        {
+            ready_cb_data->callback(ready_cb_data->callback_args);
+        }
+    }
+    else
+    {
+        g_warning("\"command\" entry in JSON is not a string");
+    }
+
+    cJSON_Delete(parsed);
+
+out:
     g_free(json);
 }
 
-void bridge_init(WebKitWebView *web_view)
+void bridge_init(WebKitWebView          *web_view,
+                 JavaScriptReadyCallback callback,
+                 gpointer                cb_args)
 {
     WebKitUserContentManager *manager;
+    ReadyCallbackData        *ready_cb_data;
 
     manager = webkit_web_view_get_user_content_manager(web_view);
 
-    g_signal_connect(manager,
-                     "script-message-received::native",
-                     G_CALLBACK(on_javascript_message),
-                     (gpointer)web_view);
+    ready_cb_data = g_new(ReadyCallbackData, 1);
+
+    ready_cb_data->callback      = callback;
+    ready_cb_data->callback_args = cb_args;
+
+    g_signal_connect_data(manager,
+                          "script-message-received::native",
+                          G_CALLBACK(on_javascript_message),
+                          (gpointer)ready_cb_data,
+                          (GClosureNotify)g_free,
+                          0);
 
     webkit_user_content_manager_register_script_message_handler(manager,
                                                                 "native",

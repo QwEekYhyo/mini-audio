@@ -53,13 +53,11 @@ static void activate(GtkApplication *app, gpointer user_data)
     gtk_window_set_title(window, "Ma Bébé Audio");
     gtk_window_set_default_size(window, 1280, 720);
 
-    bridge_init(web_view);
+    bridge_init(web_view,
+                signal_front_of_connection_status,
+                (gpointer)web_view);
     bluetooth_init();
 
-    // Delay here is completely arbitrary and this is bad
-    g_timeout_add_once(3000,
-                       signal_front_of_connection_status,
-                       (gpointer)web_view);
     g_timeout_add(2500, periodic_javascript_invocation, (gpointer)web_view);
 
 #if defined(DEBUG)

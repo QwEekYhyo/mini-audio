@@ -1,0 +1,3 @@
+[submodule "app/external/cJSON"]
+	path = app/external/cJSON
+	url = git@github.com:DaveGamble/cJSON.git

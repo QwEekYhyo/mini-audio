@@ -41,6 +41,11 @@ function App() {
             }
         });
 
+        // Signal back that JavaScript is executing
+        // It's sent everytime this component re-renders (which is on every page reload)
+        // but whatever, the back will handle
+        window.native.send("ready");
+
         return unsubscribe;
     }, []);
 

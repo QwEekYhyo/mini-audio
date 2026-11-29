@@ -11,10 +11,23 @@ set(CMAKE_C_EXTENSIONS OFF)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-include_directories(${PROJECT_SOURCE_DIR}/include)
+include_directories(
+    "${PROJECT_SOURCE_DIR}/include"
+    "${PROJECT_SOURCE_DIR}/external"
+)
+
+# Check if cJSON submodule has been initialized
+set(EXTERNAL_CJSON_DIR "${PROJECT_SOURCE_DIR}/external/cJSON")
+if(NOT EXISTS "${EXTERNAL_CJSON_DIR}/cJSON.c")
+    message(FATAL_ERROR
+        "Missing git submodule: external/cJSON\n"
+        "Run: git submodule update --init --recursive"
+    )
+endif()
 
 file(GLOB_RECURSE APP_SOURCES CONFIGURE_DEPENDS
     "${PROJECT_SOURCE_DIR}/src/*.c"
+    "${PROJECT_SOURCE_DIR}/external/cJSON/cJSON.c"
 )
 
 # Remove resources.c from the automatically discovered sources
