@@ -1,6 +1,7 @@
 #include <resources_utils.h>
 
-const char *get_mime_type(const char *path)
+const char *
+get_mime_type(const char *path)
 {
     if (g_str_has_suffix(path, ".html"))
         return "text/html";
@@ -32,7 +33,8 @@ const char *get_mime_type(const char *path)
     return "application/octet-stream";
 }
 
-void uri_scheme_request_cb(WebKitURISchemeRequest *request, gpointer user_data)
+void
+uri_scheme_request_cb(WebKitURISchemeRequest *request, gpointer user_data)
 {
     const char *path = webkit_uri_scheme_request_get_path(request);
 

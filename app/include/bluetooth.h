@@ -16,15 +16,20 @@ typedef struct
 
 // TODO: make an error type or something
 
-int  bluetooth_init(void);
-void bluetooth_deinit(void);
+int
+bluetooth_init(void);
+void
+bluetooth_deinit(void);
 
-Device *get_connected_device(void);
+Device *
+get_connected_device(void);
 
-void bluetooth_set_disconnected_cb(Device             *device,
-                                   GDBusSignalCallback cb,
-                                   gpointer            user_data);
+void
+bluetooth_set_disconnected_cb(Device             *device,
+                              GDBusSignalCallback cb,
+                              gpointer            user_data);
 
-void debug_devices(void);
+void
+debug_devices(void);
 
 #endif

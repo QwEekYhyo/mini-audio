@@ -11,7 +11,8 @@ static Device           devices[NB_DEVICE];
 /**
  * Retrieve the list of devices from Bluez
  */
-static void get_devices(GObject *src_obj, GAsyncResult *result, gpointer data)
+static void
+get_devices(GObject *src_obj, GAsyncResult *result, gpointer data)
 {
     GDBusConnection *con;
     GError          *error;
@@ -123,7 +124,8 @@ static void get_devices(GObject *src_obj, GAsyncResult *result, gpointer data)
     g_variant_unref(objects);
 }
 
-int bluetooth_init(void)
+int
+bluetooth_init(void)
 {
     GError *error = NULL;
 
@@ -156,7 +158,8 @@ int bluetooth_init(void)
     return 0;
 }
 
-void bluetooth_deinit(void)
+void
+bluetooth_deinit(void)
 {
     Device *device;
 
@@ -200,7 +203,8 @@ void bluetooth_deinit(void)
     }
 }
 
-Device *get_connected_device(void)
+Device *
+get_connected_device(void)
 {
     Device *device;
 
@@ -217,9 +221,10 @@ Device *get_connected_device(void)
     return NULL;
 }
 
-void bluetooth_set_disconnected_cb(Device             *device,
-                                   GDBusSignalCallback cb,
-                                   gpointer            user_data)
+void
+bluetooth_set_disconnected_cb(Device             *device,
+                              GDBusSignalCallback cb,
+                              gpointer            user_data)
 {
     if (!device->allocated || !device->object_path)
     {
@@ -241,7 +246,8 @@ void bluetooth_set_disconnected_cb(Device             *device,
                                            NULL);
 }
 
-void debug_devices(void)
+void
+debug_devices(void)
 {
     Device *device;
 

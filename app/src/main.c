@@ -5,13 +5,14 @@
 #include <resources_utils.h>
 #include <webkit/webkit.h>
 
-static void signal_front_of_disconnection(GDBusConnection *connection,
-                                          const gchar     *sender_name,
-                                          const gchar     *object_path,
-                                          const gchar     *interface_name,
-                                          const gchar     *signal_name,
-                                          GVariant        *parameters,
-                                          gpointer         user_data)
+static void
+signal_front_of_disconnection(GDBusConnection *connection,
+                              const gchar     *sender_name,
+                              const gchar     *object_path,
+                              const gchar     *interface_name,
+                              const gchar     *signal_name,
+                              GVariant        *parameters,
+                              gpointer         user_data)
 {
     Device *connected_device;
     gchar  *json;
@@ -40,7 +41,8 @@ static void signal_front_of_disconnection(GDBusConnection *connection,
     }
 }
 
-static void javascript_ready_cb(gpointer user_data)
+static void
+javascript_ready_cb(gpointer user_data)
 {
     Device *connected_device;
     gchar  *json;
@@ -66,7 +68,8 @@ static void javascript_ready_cb(gpointer user_data)
     }
 }
 
-static gboolean periodic_javascript_invocation(gpointer user_data)
+static gboolean
+periodic_javascript_invocation(gpointer user_data)
 {
     const gchar message_detail[] = "{\"event\": \"alert\"}";
 
@@ -75,7 +78,8 @@ static gboolean periodic_javascript_invocation(gpointer user_data)
     return G_SOURCE_CONTINUE;
 }
 
-static void activate(GtkApplication *app, gpointer user_data)
+static void
+activate(GtkApplication *app, gpointer user_data)
 {
     GtkWindow             *window;
     WebKitWebView         *web_view;
@@ -129,7 +133,8 @@ static void activate(GtkApplication *app, gpointer user_data)
     g_object_unref(settings);
 }
 
-int main(int argc, char **argv)
+int
+main(int argc, char **argv)
 {
     GtkApplication *app;
     int             status;

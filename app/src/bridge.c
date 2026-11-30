@@ -13,9 +13,10 @@ typedef struct
     gpointer                callback_args;
 } ReadyCallbackData;
 
-static void on_javascript_message(WebKitUserContentManager *manager,
-                                  JSCValue                 *message,
-                                  gpointer                  user_data)
+static void
+on_javascript_message(WebKitUserContentManager *manager,
+                      JSCValue                 *message,
+                      gpointer                  user_data)
 {
     static gboolean    javascript_ready = FALSE;
     gchar             *json;
@@ -63,9 +64,10 @@ out:
     g_free(json);
 }
 
-void bridge_init(WebKitWebView          *web_view,
-                 JavaScriptReadyCallback callback,
-                 gpointer                cb_args)
+void
+bridge_init(WebKitWebView          *web_view,
+            JavaScriptReadyCallback callback,
+            gpointer                cb_args)
 {
     WebKitUserContentManager *manager;
     ReadyCallbackData        *ready_cb_data;
@@ -89,7 +91,8 @@ void bridge_init(WebKitWebView          *web_view,
                                                                 NULL);
 }
 
-void bridge_send(WebKitWebView *web_view, const gchar *json)
+void
+bridge_send(WebKitWebView *web_view, const gchar *json)
 {
     gchar *js_script;
 

@@ -130,7 +130,7 @@ BreakAfterOpenBracketFunction: false
 BreakAfterOpenBracketIf: false
 BreakAfterOpenBracketLoop: false
 BreakAfterOpenBracketSwitch: false
-BreakAfterReturnType: ExceptShortType
+BreakAfterReturnType: TopLevel
 BreakArrays:     false
 BreakBeforeBinaryOperators: None
 BreakBeforeCloseBracketBracedList: true
