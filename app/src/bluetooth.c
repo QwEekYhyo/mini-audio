@@ -107,6 +107,8 @@ static void get_devices(GObject *src_obj, GAsyncResult *result, gpointer data)
                 devices[device_index].name = g_strdup(name);
             }
 
+            devices[device_index].object_path = g_strdup(object_path);
+
             devices[device_index].allocated = 1;
 
             device_index++;
@@ -156,21 +158,45 @@ int bluetooth_init(void)
 
 void bluetooth_deinit(void)
 {
-    if (sys_bus_con)
-    {
-        g_object_unref(sys_bus_con);
-        sys_bus_con = NULL;
-    }
+    Device *device;
 
     for (gsize device_i = 0; device_i < NB_DEVICE; device_i++)
     {
-        if (!devices[device_i].allocated)
+        device = &devices[device_i];
+
+        if (!device->allocated)
         {
             continue;
         }
 
-        g_free(devices[device_i].name);
-        devices[device_i].allocated = 0;
+        if (device->name)
+        {
+            g_free(device->name);
+            device->name = NULL;
+        }
+
+        if (device->object_path)
+        {
+            g_free(device->object_path);
+            device->object_path = NULL;
+        }
+
+        if (device->subscription_id)
+        {
+            // According to the docs this is dangerous because there could still
+            // be callbacks queued on the GMainContext
+            g_dbus_connection_signal_unsubscribe(sys_bus_con,
+                                                 device->subscription_id);
+            device->subscription_id = 0;
+        }
+
+        device->allocated = 0;
+    }
+
+    if (sys_bus_con)
+    {
+        g_object_unref(sys_bus_con);
+        sys_bus_con = NULL;
     }
 }
 
@@ -191,6 +217,30 @@ Device *get_connected_device(void)
     return NULL;
 }
 
+void bluetooth_set_disconnected_cb(Device             *device,
+                                   GDBusSignalCallback cb,
+                                   gpointer            user_data)
+{
+    if (!device->allocated || !device->object_path)
+    {
+        g_warning("Could not set disconnected callback for device: device is "
+                  "invalid\n");
+        return;
+    }
+
+    device->subscription_id =
+        g_dbus_connection_signal_subscribe(sys_bus_con,
+                                           "org.bluez",
+                                           "org.bluez.Device1",
+                                           "Disconnected",
+                                           device->object_path,
+                                           NULL,
+                                           G_DBUS_SIGNAL_FLAGS_NONE,
+                                           cb,
+                                           user_data,
+                                           NULL);
+}
+
 void debug_devices(void)
 {
     Device *device;
@@ -203,6 +253,9 @@ void debug_devices(void)
 
         if (device->name)
             g_print("  name: %s,\n", device->name);
+
+        if (device->object_path)
+            g_print("  name: %s,\n", device->object_path);
 
         g_print("  paired: %d,\n", device->paired);
         g_print("  connected: %d,\n", device->connected);
