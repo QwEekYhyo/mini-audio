@@ -1,6 +1,7 @@
 #include <bridge.h>
 #include <cJSON/cJSON.h>
 #include <glib.h>
+#include <glibconfig.h>
 #include <gtk/gtk.h>
 #include <jsc/jsc.h>
 #include <webkit/WebKitUserContentManager.h>
@@ -16,6 +17,7 @@ static void on_javascript_message(WebKitUserContentManager *manager,
                                   JSCValue                 *message,
                                   gpointer                  user_data)
 {
+    static gboolean    javascript_ready = FALSE;
     gchar             *json;
     ReadyCallbackData *ready_cb_data;
     cJSON             *parsed;
@@ -44,8 +46,9 @@ static void on_javascript_message(WebKitUserContentManager *manager,
 
     if (cJSON_IsString(command) && command->valuestring)
     {
-        if (strcmp(command->valuestring, "ready") == 0)
+        if (!javascript_ready && strcmp(command->valuestring, "ready") == 0)
         {
+            javascript_ready = TRUE;
             ready_cb_data->callback(ready_cb_data->callback_args);
         }
     }
