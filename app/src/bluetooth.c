@@ -21,6 +21,95 @@ get_devices(GObject *src_obj, GAsyncResult *result, gpointer data);
 static Device *
 get_device_from_object_path(BluetoothState *state, const gchar *object_path);
 
+/**
+ * Get an unused / empty slot in the device list
+ *
+ * @param state The current Bluetooth state
+ *
+ * @return An unused device in the device list or NULL if the list is full
+ */
+static Device *
+get_unallocated_device(BluetoothState *state);
+
+/**
+ * Extract information about an "org.bluez.Device1" DBus object
+ * into a Device instance
+ *
+ * @param[in] state The current Bluetooth state
+ * @param[in] object_path Object path of the DBus object
+ * @param[in] ifaces_and_props GVariant containg an array of interfaces
+ * implemented by the object as well as the associated properties
+ * @param[out] error Error that caused this function to return NULL
+ *
+ * @return The Device instance containing all the extracted information or NULL
+ */
+static Device *
+extract_device_information(BluetoothState *state,
+                           const gchar    *object_path,
+                           GVariant       *ifaces_and_props,
+                           gint           *error);
+
+static void
+on_interfaces_added(GDBusConnection *connection,
+                    const gchar     *sender_name,
+                    const gchar     *object_path,
+                    const gchar     *interface_name,
+                    const gchar     *signal_name,
+                    GVariant        *parameters,
+                    gpointer         user_data)
+{
+    BluetoothState *state;
+    GVariant       *ifaces_and_props;
+    Device         *device;
+    gint            error;
+
+    // This is only for testing purposes
+    const gchar *object_path_from_param;
+
+    (void)connection;
+    (void)sender_name;
+    (void)interface_name;
+    (void)signal_name;
+
+    state = (BluetoothState *)user_data;
+
+    g_variant_get(parameters,
+                  "(&o@a{sa{sv}})",
+                  &object_path,
+                  &ifaces_and_props);
+
+    g_print("object_path: %s\nobject_path_from_param: %s\n",
+            object_path,
+            object_path_from_param);
+
+    device = extract_device_information(state,
+                                        object_path,
+                                        ifaces_and_props,
+                                        &error);
+
+    g_variant_unref(ifaces_and_props);
+
+    if (!device)
+    {
+        g_warning("Bluez notified of interfaces added but couldn't extract "
+                  "device information\n");
+        return;
+    }
+
+    if (get_default_device(state) == NULL)
+    {
+        // Promote this one to default
+        device->is_default = TRUE;
+
+        if (state->on_default_change)
+        {
+            state->on_default_change(FALSE,
+                                     device,
+                                     state->on_default_change_data);
+        }
+    }
+}
+
 static void
 on_device_disconnected(GDBusConnection *connection,
                        const gchar     *sender_name,
@@ -99,7 +188,19 @@ bluetooth_init(BluetoothState *state)
                            get_devices,
                            (gpointer)state);
 
-    // Maybe this is not the right place for this call
+    // Maybe this is not the right place for subscribing to signals
+    state->connection_subscription =
+        g_dbus_connection_signal_subscribe(state->sys_bus_con,
+                                           "org.bluez",
+                                           "org.freedesktop.DBus.ObjectManager",
+                                           "InterfacesAdded",
+                                           NULL,
+                                           NULL,
+                                           G_DBUS_SIGNAL_FLAGS_NONE,
+                                           on_interfaces_added,
+                                           (gpointer)state,
+                                           NULL);
+
     state->disconnection_subscription =
         g_dbus_connection_signal_subscribe(state->sys_bus_con,
                                            "org.bluez",
@@ -138,6 +239,12 @@ bluetooth_deinit(BluetoothState *state)
         {
             g_free(device->object_path);
         }
+    }
+
+    if (state->connection_subscription)
+    {
+        g_dbus_connection_signal_unsubscribe(state->sys_bus_con,
+                                             state->connection_subscription);
     }
 
     if (state->disconnection_subscription)
@@ -233,32 +340,23 @@ bluetooth_on_default_device_change(BluetoothState             *state,
     state->on_default_change_data = user_data;
 }
 
-/*
-void
-bluetooth_set_disconnected_cb(Device             *device,
-                              GDBusSignalCallback cb,
-                              gpointer            user_data)
+static Device *
+get_unallocated_device(BluetoothState *state)
 {
-    if (!device->allocated || !device->object_path)
+    Device *device;
+
+    for (gsize device_i = 0; device_i < NB_DEVICE; device_i++)
     {
-        g_warning("Could not set disconnected callback for device: device is "
-                  "invalid\n");
-        return;
+        device = &state->devices[device_i];
+
+        if (!device->allocated)
+        {
+            return device;
+        }
     }
 
-    device->subscription_id =
-        g_dbus_connection_signal_subscribe(sys_bus_con,
-                                           "org.bluez",
-                                           "org.bluez.Device1",
-                                           "Disconnected",
-                                           device->object_path,
-                                           NULL,
-                                           G_DBUS_SIGNAL_FLAGS_NONE,
-                                           cb,
-                                           user_data,
-                                           NULL);
+    return NULL;
 }
-*/
 
 void
 debug_devices(const BluetoothState *state)
@@ -281,6 +379,87 @@ debug_devices(const BluetoothState *state)
         g_print("  connected: %d,\n", device->connected);
         g_print("}\n\n");
     }
+}
+
+static Device *
+extract_device_information(BluetoothState *state,
+                           const gchar    *object_path,
+                           GVariant       *ifaces_and_props,
+                           gint           *error)
+{
+    Device   *device;      // Device to populate with Bluez data
+    GVariant *props;       // Properties of the object
+    gboolean  prop_exists; // Used to check if the properties are present in the
+                           // object
+    gboolean  paired;      // "org.bluez.Device1.Paired" property
+    const gchar *name;     // "org.bluez.Device1.Name" property
+
+    // Look for properties of objects with the Bluez Device1 interface
+    // This gets a list of properties which are String -> Variant
+    props = g_variant_lookup_value(ifaces_and_props,
+                                   "org.bluez.Device1",
+                                   G_VARIANT_TYPE("a{sv}"));
+
+    // If the object doesn't have the Device1 interface, skip it
+    if (!props)
+    {
+        if (error)
+        {
+            *error = 2;
+        }
+        return NULL;
+    }
+
+    /* From this point, we know we are dealing with an "org.bluez.Device1"
+     * interface */
+
+    device = get_unallocated_device(state);
+
+    if (!device)
+    {
+        g_warning("Maximum number of Bluetooth devices reached");
+        if (error)
+        {
+            *error = 1;
+        }
+        goto test_out;
+    }
+
+    paired      = FALSE;
+    prop_exists = g_variant_lookup(props, "Paired", "b", &paired);
+
+    if (paired)
+    {
+        device->allocated = 1;
+        device->paired    = paired;
+
+        prop_exists =
+            g_variant_lookup(props, "Connected", "b", &device->connected);
+
+        prop_exists = g_variant_lookup(props, "Alias", "&s", &name);
+
+        if (prop_exists)
+        {
+            device->name = g_strdup(name);
+        }
+
+        device->object_path = g_strdup(object_path);
+    }
+    else
+    {
+        // Device added but not paired somehow, maybe we'll do something else
+        // idk
+        device = NULL;
+        if (error)
+        {
+            *error = 2;
+        }
+    }
+
+test_out:
+    g_variant_unref(props);
+
+    return device;
 }
 
 static void
@@ -328,71 +507,21 @@ get_devices(GObject *src_obj, GAsyncResult *result, gpointer data)
                                &object_path,
                                &ifaces_and_props))
     {
-        GVariant    *props;
-        gboolean     prop_exists;
-        gboolean     paired;
-        const gchar *name;
+        Device *device;
+        gint    error;
 
-        if (device_index >= NB_DEVICE)
+        device = extract_device_information(state,
+                                            object_path,
+                                            ifaces_and_props,
+                                            &error);
+
+        g_variant_unref(ifaces_and_props);
+        ifaces_and_props = NULL;
+
+        if (!device && error == 1)
         {
-            g_warning("Maximum number of Bluetooth devices reached");
-            g_variant_unref(ifaces_and_props);
-            ifaces_and_props = NULL;
             break;
         }
-
-        props = NULL;
-
-        // Look for properties of objects with the Bluez Device1 interface
-        // This gets a list of properties which are String -> Variant
-        props = g_variant_lookup_value(ifaces_and_props,
-                                       "org.bluez.Device1",
-                                       G_VARIANT_TYPE("a{sv}"));
-
-        // If the object doesn't have the Device1 interface, skip it
-        if (!props)
-        {
-            // Only unreferencing ifaces_and_props because we Get it with '@'
-            // which creates a new reference whereas '&' is a pointer that
-            // shouldn't be freed
-            g_variant_unref(ifaces_and_props);
-            // Avoid use after free?
-            ifaces_and_props = NULL;
-            continue;
-        }
-
-        paired      = FALSE;
-        prop_exists = g_variant_lookup(props, "Paired", "b", &paired);
-
-        if (paired)
-        {
-            Device *device;
-
-            device = &state->devices[device_index];
-
-            device->paired = paired;
-
-            prop_exists =
-                g_variant_lookup(props, "Connected", "b", &device->connected);
-
-            prop_exists = g_variant_lookup(props, "Alias", "&s", &name);
-
-            if (prop_exists)
-            {
-                device->name = g_strdup(name);
-            }
-
-            device->object_path = g_strdup(object_path);
-
-            device->allocated = 1;
-
-            device_index++;
-        }
-
-        g_variant_unref(props);
-        g_variant_unref(ifaces_and_props);
-        props            = NULL;
-        ifaces_and_props = NULL;
     }
 
     g_variant_unref(objects);

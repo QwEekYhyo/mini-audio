@@ -26,6 +26,7 @@ typedef struct
 {
     GDBusConnection            *sys_bus_con;
     Device                      devices[NB_DEVICE];
+    guint                       connection_subscription;
     guint                       disconnection_subscription;
     DefaultDeviceChangeCallback on_default_change;
     gpointer                   *on_default_change_data;

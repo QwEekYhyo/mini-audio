@@ -31,15 +31,19 @@ default_device_changed(gboolean      disconnected,
                                "\"payload\":{\"status\":\"disconnected\","
                                "\"device\":{\"name\":\"%s\"}}}",
                                device->name);
-
-        bridge_send(state->web_view, json);
-
-        g_free(json);
     }
     else
     {
-        // TODO
+        // Signal front of connection
+        json = g_strdup_printf("{\"event\":\"connection_status\", "
+                               "\"payload\":{\"status\":\"connected\","
+                               "\"device\":{\"name\":\"%s\"}}}",
+                               device->name);
     }
+
+    bridge_send(state->web_view, json);
+
+    g_free(json);
 }
 
 static void
